@@ -18,17 +18,31 @@ export const LOAN_STATUS: Record<Loan["status"], { label: string; colour: string
   cancelled: { label: "Cancelled", colour: "text-muted" },
 };
 
-// What the automations did for this loan, e.g. "Late reminder sent 23 December"
+const EMAIL_NAMES: Record<string, string> = {
+  requested: "Request email",
+  approved: "Approval email",
+  declined: "Decline email",
+  cancelled: "Cancellation email",
+  returned: "Return email",
+  overdue: "Late reminder",
+};
+
+// What the automations did for this loan, e.g. "Late reminder sent 23 December at 10:40"
 function Activity({ loan }: { loan: Loan }) {
   if (loan.activity.length === 0) return null;
   return (
     <ul className="mt-3 text-sm text-muted">
       {loan.activity.map((event) => {
-        const what = event.kind === "overdue-reminder" ? "Late reminder" : "Email update";
-        const day = niceDate(new Date(event.updatedAt).toISOString().slice(0, 10));
+        const name = EMAIL_NAMES[event.email] ?? "Email";
+        const when = new Date(event.updatedAt).toLocaleString("en-GB", {
+          day: "numeric",
+          month: "long",
+          hour: "2-digit",
+          minute: "2-digit",
+        });
         return (
           <li key={event._id}>
-            {event.outcome === "sent" ? `${what} sent ${day}` : `${what} could not be sent, ${day}`}
+            {event.outcome === "sent" ? `${name} sent ${when}` : `${name} could not be sent, ${when}`}
           </li>
         );
       })}

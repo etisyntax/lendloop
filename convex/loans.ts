@@ -104,7 +104,13 @@ async function describeLoan(ctx: Ctx, loan: Doc<"loans">, otherPartyId: Id<"user
     // What the automations did. No email addresses or error details.
     activity: events
       .filter((event) => event.outcome !== "claimed")
-      .map(({ _id, kind, outcome, updatedAt }) => ({ _id, kind, outcome, updatedAt })),
+      .map(({ _id, idempotencyKey, outcome, updatedAt }) => ({
+        _id,
+        // Keys look like "approved:<loan id>", so the first part says which email it was
+        email: idempotencyKey.split(":")[0],
+        outcome,
+        updatedAt,
+      })),
   };
 }
 
