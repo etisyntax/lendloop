@@ -1,26 +1,65 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* LendLoop colours: one place to change them, used by name everywhere */
+@theme {
+  --color-ink: #17211D;         /* headings, main text */
+  --color-muted: #46524C;       /* secondary text */
+  --color-line: #DDE2DF;        /* thin lines and borders */
+  --color-brand: #1D5A41;       /* buttons, active links */
+  --color-brand-dark: #164733;  /* buttons when hovered */
+
+  --color-ok: #1D5A41;          /* stamps: approved, available */
+  --color-wait: #8A5A00;        /* stamps: pending, on loan */
+  --color-alert: #A3261B;       /* stamps: overdue, errors */
+  --color-alert-row: #FBEDEA;   /* overdue row background */
+
+  /* Names the older pages still use. They point at the new look so
+     nothing breaks. Delete these once every page is restyled. */
+  --color-canvas: #FFFFFF;
+  --color-sheet: #FFFFFF;
+  --color-faint: #56625C;
+  --color-rule: #DDE2DF;
+  --color-dash: #B9C2BD;
+  --color-indigo: #1D5A41;
+  --color-indigo-dark: #164733;
+  --color-hivis: #F2DDB4;
+  --color-picked: #EEF4F0;
 }
 
+/* The font comes from next/font in layout.tsx */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-hanken), system-ui, sans-serif;
+  --font-display: var(--font-hanken), system-ui, sans-serif;
+  --font-mono: var(--font-hanken), system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: #FFFFFF;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+/* Older pages use this for their headings */
+.font-wide {
+  font-family: var(--font-display);
+  letter-spacing: -0.025em;
+}
+
+/* The "thunk" when a stamp lands */
+@keyframes stamp-land {
+  from { transform: scale(1.5) rotate(var(--tilt, -3deg)); opacity: 0.2; }
+  to   { transform: scale(1) rotate(var(--tilt, -3deg)); opacity: 1; }
+}
+.stamp-land {
+  animation: stamp-land 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+/* Respect people who've asked their device to reduce motion */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .stamp-land { animation: none; }
 }
