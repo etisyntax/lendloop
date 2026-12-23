@@ -1,0 +1,35 @@
+# Runs n8n on your own machine. The app and Convex run outside Docker (see README).
+#
+#   docker compose up -d                    n8n at http://localhost:5678
+#   docker compose --profile tunnel up -d   also gives n8n a public address
+
+services:
+  n8n:
+    image: n8nio/n8n:2.49.9
+    restart: unless-stopped
+    ports:
+      # Only this computer can open it
+      - "127.0.0.1:5678:5678"
+    environment:
+      GENERIC_TIMEZONE: Africa/Lagos
+      TZ: Africa/Lagos
+      # Runs contain names and email addresses, so they are deleted after 7 days
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "168"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+    volumes:
+      # Workflows, and credentials (n8n encrypts them)
+      - n8n_data:/home/node/.n8n
+
+  # Convex runs in the cloud, so it needs a public address to reach n8n.
+  # Create your n8n owner account BEFORE starting this.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --url http://n8n:5678
+    depends_on:
+      - n8n
+
+volumes:
+  n8n_data:

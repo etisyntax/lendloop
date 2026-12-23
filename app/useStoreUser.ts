@@ -13,10 +13,7 @@ export function useStoreUser() {
   const [userId, setUserId] = useState<Id<"users"> | null>(null);
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      setUserId(null);
-      return;
-    }
+    if (!isAuthenticated) return;
     // Ignore the result if the person signs out before it comes back
     let cancelled = false;
     storeUser().then((id) => {
@@ -24,6 +21,7 @@ export function useStoreUser() {
     });
     return () => {
       cancelled = true;
+      setUserId(null); // signed out, so forget who it was
     };
   }, [isAuthenticated, storeUser]);
 

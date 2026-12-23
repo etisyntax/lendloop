@@ -13,17 +13,7 @@
   --color-alert: #A3261B;       /* stamps: overdue, errors */
   --color-alert-row: #FBEDEA;   /* overdue row background */
 
-  /* Names the older pages still use. They point at the new look so
-     nothing breaks. Delete these once every page is restyled. */
-  --color-canvas: #FFFFFF;
-  --color-sheet: #FFFFFF;
-  --color-faint: #56625C;
-  --color-rule: #DDE2DF;
-  --color-dash: #B9C2BD;
-  --color-indigo: #1D5A41;
-  --color-indigo-dark: #164733;
-  --color-hivis: #F2DDB4;
-  --color-picked: #EEF4F0;
+  --color-picked: #EEF4F0;      /* pick up note background */
 }
 
 /* The font comes from next/font in layout.tsx */

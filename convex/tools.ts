@@ -44,7 +44,7 @@ async function isOnLoan(ctx: Ctx, toolId: Id<"tools">): Promise<boolean> {
   return loans.some((loan) => loan.status === "approved");
 }
 
-// PUBLIC: anyone, signed in or not. Available tools: code, name and category only.
+// PUBLIC: anyone, signed in or not. Available tools: name and category only.
 // No owner details leave the server.
 export const listPublic = query({
   args: {},
@@ -53,7 +53,7 @@ export const listPublic = query({
     const result = [];
     for (const tool of tools) {
       if (await isOnLoan(ctx, tool._id)) continue;
-      result.push({ _id: tool._id, code: tool.code, name: tool.name, category: tool.category });
+      result.push({ _id: tool._id, name: tool.name, category: tool.category });
     }
     return result;
   },

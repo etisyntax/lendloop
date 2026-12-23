@@ -1,0 +1,80 @@
+{
+  "name": "LendLoop 3: Failure alert",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "when-a-workflow-fails",
+      "name": "When a workflow fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const { workflow, execution } = $input.first().json;\n\nreturn [{ json: {\n  email: 'you@example.com',\n  subject: `${workflow.name} failed`,\n  text: [\n    `Step: ${execution?.lastNodeExecuted ?? 'could not start'}`,\n    `Problem: ${execution?.error?.message ?? 'unknown'}`,\n    `Look here: ${execution?.url ?? 'n8n'}`,\n  ].join('\\n'),\n} }];"
+      },
+      "id": "write-alert",
+      "name": "Write alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "LendLoop"
+        }
+      },
+      "id": "tell-the-admin",
+      "name": "Tell the admin",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        440,
+        0
+      ],
+      "webhookId": "tell-the-admin"
+    }
+  ],
+  "connections": {
+    "When a workflow fails": {
+      "main": [
+        [
+          {
+            "node": "Write alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write alert": {
+      "main": [
+        [
+          {
+            "node": "Tell the admin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Lagos"
+  },
+  "active": false,
+  "pinData": {}
+}

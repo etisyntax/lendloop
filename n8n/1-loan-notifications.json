@@ -1,0 +1,586 @@
+{
+  "name": "LendLoop 1: Loan notifications",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-notification",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "lendloop-webhook",
+      "name": "LendLoop webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "5b0f3c52-7a1e-4d0c-9a53-1f6d2c8e4b71"
+    },
+    {
+      "parameters": {
+        "jsCode": "// The signature covers the exact text that was sent, so we keep it as text for now.\nconst headers = $input.first().json.headers;\nconst file = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst body = file.toString('utf8');\nconst timestamp = String(headers['x-lendloop-timestamp'] ?? '');\n\nreturn [{ json: {\n  body,\n  received: String(headers['x-lendloop-signature'] ?? ''),\n  // Refuse anything older than 5 minutes, so a copied message can't be replayed\n  fresh: Math.abs(Date.now() / 1000 - Number(timestamp)) <= 300,\n  toSign: `${timestamp}.${body}`,\n} }];"
+      },
+      "id": "read-message",
+      "name": "Read message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.toSign }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "id": "work-out-signature",
+      "name": "Work out signature",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const { signature, received, fresh, body } = $input.first().json;\n\n// Looks at every character, so the time taken gives no hints to an attacker\nlet difference = signature.length ^ received.length;\nfor (let i = 0; i < signature.length; i++) {\n  difference |= signature.charCodeAt(i) ^ (received.charCodeAt(i) || 0);\n}\n\nconst valid = fresh && difference === 0;\nreturn [{ json: { valid, message: valid ? JSON.parse(body) : null } }];"
+      },
+      "id": "compare-signatures",
+      "name": "Compare signatures",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "really-from-lendloop",
+      "name": "Really from LendLoop?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"accepted\": true }",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "accept",
+      "name": "Accept",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"error\": \"Signature not valid\" }",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "refuse",
+      "name": "Refuse",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Ask LendLoop before sending, so the same email never goes out twice\nconst { key, loanId } = $json.message;\nconst body = JSON.stringify({ key, loanId, runId: $execution.id });\nconst timestamp = String(Math.floor(Date.now() / 1000));\nreturn [{ json: { body, timestamp, toSign: `${timestamp}.${body}` } }];"
+      },
+      "id": "prepare-claim",
+      "name": "Prepare claim",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.toSign }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "id": "sign-claim",
+      "name": "Sign claim",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://majestic-whale-555.convex.site/automation/claim",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "claim",
+      "name": "Claim",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        -100
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.claimed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "not-sent-before",
+      "name": "Not sent before?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const m = $('Compare signatures').first().json.message;\nconst day = (date) =>\n  new Date(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });\n\nconst dates = m.startDate === m.endDate ? day(m.startDate) : `${day(m.startDate)} to ${day(m.endDate)}`;\nconst incoming = 'https://lendloop-hq.vercel.app/dashboard/incoming';\nconst requests = 'https://lendloop-hq.vercel.app/dashboard/requests';\n\nconst emails = {\n  requested: [\n    `${m.otherName} wants to borrow your ${m.toolName}`,\n    `${m.otherName} asked to borrow your ${m.toolName}, ${dates}.\\n\\nSay yes or no here:\\n${incoming}`,\n  ],\n  approved: [\n    `Yes, you can borrow the ${m.toolName}`,\n    `${m.otherName} said yes. The ${m.toolName} is yours, ${dates}.\\n\\nSee where to pick it up:\\n${requests}`,\n  ],\n  declined: [\n    `The ${m.toolName} is not available`,\n    `${m.otherName} can't lend you the ${m.toolName}, ${dates}.\\n\\nFind another one here:\\nhttps://lendloop-hq.vercel.app/dashboard`,\n  ],\n  cancelled: [\n    `${m.otherName} no longer needs your ${m.toolName}`,\n    `${m.otherName} cancelled the request for your ${m.toolName}, ${dates}. You don't need to do anything.`,\n  ],\n  returned: [\n    `Thanks for returning the ${m.toolName}`,\n    `${m.otherName} has the ${m.toolName} back. All done.`,\n  ],\n};\n\nconst [subject, text] = emails[m.event];\nreturn [{ json: {\n  key: m.key,\n  email: m.email,\n  subject,\n  text: `Hi ${m.firstName},\\n\\n${text}\\n\\nLendLoop`,\n} }];"
+      },
+      "id": "write-email",
+      "name": "Write email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "LendLoop"
+        }
+      },
+      "id": "send-email",
+      "name": "Send email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2420,
+        -100
+      ],
+      "webhookId": "send-email",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// The Gmail step has two exits. Items from the failed one carry an error.\nconst failed = $json.error !== undefined;\nconst error = $json.error?.message ?? $json.error;\nconst body = JSON.stringify({\n  key: $('Write email').item.json.key,\n  runId: $execution.id,\n  outcome: failed ? 'failed' : 'sent',\n  detail: failed ? String(error).slice(0, 200) : undefined,\n});\nconst timestamp = String(Math.floor(Date.now() / 1000));\nreturn { json: { sent: !failed, body, timestamp, toSign: `${timestamp}.${body}` } };"
+      },
+      "id": "prepare-report",
+      "name": "Prepare report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.toSign }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "id": "sign-report",
+      "name": "Sign report",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://majestic-whale-555.convex.site/automation/report",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "report",
+      "name": "Report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        -100
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $('Prepare report').item.json.sent }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "email-sent",
+      "name": "Email sent?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3300,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "An email could not be sent. LendLoop has marked it as failed and will try again."
+      },
+      "id": "raise-the-alarm",
+      "name": "Raise the alarm",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3520,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "LendLoop webhook": {
+      "main": [
+        [
+          {
+            "node": "Read message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read message": {
+      "main": [
+        [
+          {
+            "node": "Work out signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Work out signature": {
+      "main": [
+        [
+          {
+            "node": "Compare signatures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare signatures": {
+      "main": [
+        [
+          {
+            "node": "Really from LendLoop?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Really from LendLoop?": {
+      "main": [
+        [
+          {
+            "node": "Accept",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refuse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accept": {
+      "main": [
+        [
+          {
+            "node": "Prepare claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare claim": {
+      "main": [
+        [
+          {
+            "node": "Sign claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign claim": {
+      "main": [
+        [
+          {
+            "node": "Claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim": {
+      "main": [
+        [
+          {
+            "node": "Not sent before?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Not sent before?": {
+      "main": [
+        [
+          {
+            "node": "Write email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Write email": {
+      "main": [
+        [
+          {
+            "node": "Send email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send email": {
+      "main": [
+        [
+          {
+            "node": "Prepare report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare report": {
+      "main": [
+        [
+          {
+            "node": "Sign report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign report": {
+      "main": [
+        [
+          {
+            "node": "Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report": {
+      "main": [
+        [
+          {
+            "node": "Email sent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email sent?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Raise the alarm",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Lagos"
+  },
+  "active": false,
+  "pinData": {}
+}
