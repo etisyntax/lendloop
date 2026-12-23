@@ -71,12 +71,18 @@ export default defineSchema({
     // Lets the daily job find overdue loans quickly
     .index("by_status_and_end", ["status", "endDate"]),
 
+  // One row per email n8n sends, so nothing is ever sent twice
   automationEvents: defineTable({
     loanId: v.id("loans"),
     kind: v.union(v.literal("request-notification"), v.literal("overdue-reminder")),
-    outcome: v.union(v.literal("sent"), v.literal("failed")),
-    // A unique label per event, so a retry can't create a duplicate
+    // claimed: n8n is sending it right now
+    outcome: v.union(v.literal("claimed"), v.literal("sent"), v.literal("failed")),
+    // A unique label per email, e.g. "overdue:<loan id>:2026-12-23"
     idempotencyKey: v.string(),
+    // Which n8n run is sending it
+    runId: v.optional(v.string()),
+    tries: v.number(),
+    updatedAt: v.number(),
     detail: v.optional(v.string()),
   })
     .index("by_loan", ["loanId"])

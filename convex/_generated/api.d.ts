@@ -9,8 +9,11 @@
  */
 
 import type * as admin from "../admin.js";
+import type * as automations from "../automations.js";
+import type * as http from "../http.js";
 import type * as loans from "../loans.js";
 import type * as seed from "../seed.js";
+import type * as signing from "../signing.js";
 import type * as tools from "../tools.js";
 import type * as users from "../users.js";
 
@@ -22,8 +25,11 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   admin: typeof admin;
+  automations: typeof automations;
+  http: typeof http;
   loans: typeof loans;
   seed: typeof seed;
+  signing: typeof signing;
   tools: typeof tools;
   users: typeof users;
 }>;

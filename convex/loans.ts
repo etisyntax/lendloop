@@ -1,4 +1,5 @@
 import { mutation, query, QueryCtx, MutationCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { v, ConvexError } from "convex/values";
 import { Doc, Id } from "./_generated/dataModel";
 import { requireUser, getCurrentUser } from "./users";
@@ -68,11 +69,25 @@ async function loadLoanFor(
   return loan;
 }
 
+// Ask n8n to email the other person. It is scheduled as part of the same
+// transaction, so it only happens if the change itself is saved.
+async function notifyOther(
+  ctx: MutationCtx,
+  loanId: Id<"loans">,
+  event: "requested" | "approved" | "declined" | "cancelled" | "returned"
+) {
+  await ctx.scheduler.runAfter(0, internal.automations.notify, { loanId, event });
+}
+
 // Turn a raw loan into what a page needs. Only ever called for one of the
 // two people on the loan, so the pick up note stays between them.
 async function describeLoan(ctx: Ctx, loan: Doc<"loans">, otherPartyId: Id<"users">) {
   const tool = await ctx.db.get(loan.toolId);
   const other = await ctx.db.get(otherPartyId);
+  const events = await ctx.db
+    .query("automationEvents")
+    .withIndex("by_loan", (q) => q.eq("loanId", loan._id))
+    .collect();
   return {
     _id: loan._id,
     _creationTime: loan._creationTime,
@@ -86,6 +101,10 @@ async function describeLoan(ctx: Ctx, loan: Doc<"loans">, otherPartyId: Id<"user
     pickupNote: loan.pickupNote,
     returnedAt: loan.returnedAt,
     overdue: loan.status === "approved" && loan.endDate < today(),
+    // What the automations did. No email addresses or error details.
+    activity: events
+      .filter((event) => event.outcome !== "claimed")
+      .map(({ _id, kind, outcome, updatedAt }) => ({ _id, kind, outcome, updatedAt })),
   };
 }
 
@@ -119,7 +138,7 @@ export const requestBorrow = mutation({
       throw new ConvexError("This tool is already lent out for some of those dates.");
     }
 
-    return await ctx.db.insert("loans", {
+    const loanId = await ctx.db.insert("loans", {
       toolId: args.toolId,
       borrowerId: me._id,
       lenderId: tool.ownerId, // taken from the tool, never from the request
@@ -127,6 +146,8 @@ export const requestBorrow = mutation({
       endDate,
       status: "pending",
     });
+    await notifyOther(ctx, loanId, "requested");
+    return loanId;
   },
 });
 
@@ -148,6 +169,7 @@ export const approve = mutation({
       throw new ConvexError("You've already approved another loan for those dates.");
     }
     await ctx.db.patch(loan._id, { status: "approved", pickupNote });
+    await notifyOther(ctx, loan._id, "approved");
   },
 });
 
@@ -159,6 +181,7 @@ export const decline = mutation({
     const loan = await loadLoanFor(ctx, loanId, me, "lender");
     if (loan.status !== "pending") throw new ConvexError("Only pending requests can be declined.");
     await ctx.db.patch(loanId, { status: "declined" });
+    await notifyOther(ctx, loanId, "declined");
   },
 });
 
@@ -170,6 +193,7 @@ export const cancel = mutation({
     const loan = await loadLoanFor(ctx, loanId, me, "borrower");
     if (loan.status !== "pending") throw new ConvexError("Only pending requests can be cancelled.");
     await ctx.db.patch(loanId, { status: "cancelled" });
+    await notifyOther(ctx, loanId, "cancelled");
   },
 });
 
@@ -186,6 +210,7 @@ export const markReturned = mutation({
       returnedAt: Date.now(),
       pickupNote: undefined,
     });
+    await notifyOther(ctx, loanId, "returned");
   },
 });
 

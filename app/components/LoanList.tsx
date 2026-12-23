@@ -18,6 +18,24 @@ export const LOAN_STATUS: Record<Loan["status"], { label: string; colour: string
   cancelled: { label: "Cancelled", colour: "text-muted" },
 };
 
+// What the automations did for this loan, e.g. "Late reminder sent 23 December"
+function Activity({ loan }: { loan: Loan }) {
+  if (loan.activity.length === 0) return null;
+  return (
+    <ul className="mt-3 text-sm text-muted">
+      {loan.activity.map((event) => {
+        const what = event.kind === "overdue-reminder" ? "Late reminder" : "Email update";
+        const day = niceDate(new Date(event.updatedAt).toISOString().slice(0, 10));
+        return (
+          <li key={event._id}>
+            {event.outcome === "sent" ? `${what} sent ${day}` : `${what} could not be sent, ${day}`}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function LoanSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-9">
@@ -66,6 +84,7 @@ export function LoanRow({
             {loan.pickupNote}
           </p>
         )}
+        <Activity loan={loan} />
         {children && <div className="mt-4">{children}</div>}
       </div>
     </li>
